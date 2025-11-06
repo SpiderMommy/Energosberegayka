@@ -1,235 +1,316 @@
-# Energosberegayka
-
-
-python-telegram-bot==20.7
-from telegram import Update, ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 import random
+import json
 
-# Данные бота - советы, факты, квизы
-ENERGY_TIPS = [
-    "💡 Выключай свет, когда выходишь из комнаты!",
-    "❄️ Холодильник не любит стоять рядом с батареей - он тратит больше энергии",
-    "🖥️ Не оставляй компьютер в спящем режиме на ночь - полностью выключай",
-    "🔌 Зарядное устройство в розетке без телефона тоже потребляет энергию!",
-    "♨️ Кипяти только нужное количество воды в чайнике",
-    "🌞 Используй естественное освещение - садись ближе к окну",
-    "👕 Стирай одежду при полной загрузке стиральной машины",
-    "🚿 Принимай душ быстрее - экономь воду и энергию на ее нагрев",
-    "🚪 Закрывай дверь в комнате, чтобы не отапливать коридор",
-    "📚 Делай уроки при дневном свете - сохрани зрение и электроэнергию"
-]
+# Клавиатуры для меню
+def main_menu_keyboard():
+    keyboard = [
+        [KeyboardButton("💡 Советы по энергосбережению")],
+        [KeyboardButton("🎮 Энерго-викторина"), KeyboardButton("📊 Энерго-калькулятор")],
+        [KeyboardButton("🏆 Энерго-челлендж"), KeyboardButton("ℹ️ О проекте")]
+    ]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
-ENERGY_FACTS = [
-    "🔋 Знаешь ли ты? Одна невыключенная лампочка за год может потратить столько энергии, сколько нужно для работы телевизора 100 часов!",
-    "🌳 Экономя энергию, ты спасаешь деревья! Для производства электричества часто сжигают уголь, что вредит природе",
-    "💧 Протекающий кран за сутки может потерять до 100 литров воды!",
-    "☀️ Солнечные батареи могут обеспечивать энергией целую школу!",
-    "🚲 Энергии, потраченной на 10 минут игры на компьютере, хватило бы для 30 минут езды на велосипеде!"
-]
+def quiz_keyboard():
+    keyboard = [
+        [InlineKeyboardButton("А", callback_data="quiz_a")],
+        [InlineKeyboardButton("Б", callback_data="quiz_b")],
+        [InlineKeyboardButton("В", callback_data="quiz_c")],
+        [InlineKeyboardButton("Г", callback_data="quiz_d")]
+    ]
+    return InlineKeyboardMarkup(keyboard)
 
-QUIZ_QUESTIONS = [
+# Данные для викторины
+quiz_questions = [
     {
-        "question": "Что нужно сделать с телевизором, когда уходишь из дома?",
-        "options": ["Оставить включенным", "Поставить на паузу", "Полностью выключить из розетки"],
-        "correct": 2
+        "question": "Сколько энергии можно сэкономить, выключая свет выходя из комнаты?",
+        "options": {
+            "A": "5-10%", 
+            "B": "10-15%", 
+            "C": "15-20%", 
+            "D": "20-25%"
+        },
+        "correct": "B",
+        "explanation": "Правильно! Регулярное выключение света экономит 10-15% электроэнергии!"
     },
     {
-        "question": "Как правильно использовать стиральную машину?",
-        "options": ["Стирать по одной вещи", "Ждать полную загрузку", "Стирать на максимальной температуре"],
-        "correct": 1
+        "question": "Какая температура в комнате считается оптимальной для энергосбережения зимой?",
+        "options": {
+            "A": "18-20°C", 
+            "B": "22-24°C", 
+            "C": "25-27°C", 
+            "D": "28-30°C"
+        },
+        "correct": "A",
+        "explanation": "Верно! Температура 18-20°C комфортна и позволяет экономить энергию."
     },
     {
-        "question": "Что экономит больше энергии?",
-        "options": ["Лампа накаливания", "Светодиодная лампа", "Они одинаковые"],
-        "correct": 1
-    },
-    {
-        "question": "Когда нужно закрывать окна?",
-        "options": ["Когда работает отопление", "Всегда", "Только ночью"],
-        "correct": 0
+        "question": "Что экономит больше энергии: замена ламп накаливания на светодиодные или выключение приборов из розетки?",
+        "options": {
+            "A": "Замена ламп", 
+            "B": "Выключение из розетки", 
+            "C": "Экономят одинаково", 
+            "D": "Зависит от сезона"
+        },
+        "correct": "A",
+        "explanation": "Правильно! Светодиодные лампы экономят до 80% энергии на освещении!"
     }
 ]
 
-class EnergySavingBot:
-    def __init__(self):
-        self.user_scores = {}  # Храним баллы пользователей
+# Советы по энергосбережению
+energy_tips = [
+    "💡 Выключайте свет, когда выходите из комнаты",
+    "🔌 Отключайте зарядные устройства из розетки после использования",
+    "❄️ Не ставьте горячую еду в холодильник - он будет тратить больше энергии",
+    "🖥️ Настройте режим энергосбережения на компьютере и телефоне",
+    "♨️ Кипятите в чайнике только нужное количество воды",
+    "🪟 Закрывайте окна зимой, чтобы сохранить тепло",
+    "👕 Стирайте при полной загрузке и используйте эко-режим",
+    "🌞 Используйте естественное освещение днем вместо искусственного",
+    "🚰 Экономьте горячую воду - на ее подогрев тратится много энергии",
+    "📺 Выключайте телевизор и компьютер полностью, а не в режиме ожидания"
+]
 
-    async def start(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Команда /start"""
-        user = update.effective_user
-        welcome_text = f"""
-⚡ Привет, {user.first_name}! 🌍
+# Энерго-челленджи
+challenges = [
+    {"task": "Сегодня выключай свет во всех комнатах, где никого нет", "points": 10},
+    {"task": "Не пользуйся зарядным устройством дольше необходимого", "points": 15},
+    {"task": "Расскажи другу о одном способе экономии энергии", "points": 20},
+    {"task": "Проверь, все ли окна в доме закрыты плотно", "points": 10},
+    {"task": "Используй естественный свет вместо включения ламп", "points": 15}
+]
 
-Я бот-помощник по энергосбережению! 
-Помогу тебе стать супер-героем в сохранении энергии!
+# Хранилище для пользователей (в реальном боте лучше использовать базу данных)
+user_data = {}
 
-Что я умею:
-💡 /tips - Полезные советы по экономии энергии
-📚 /facts - Интересные факты об энергии
-🎮 /quiz - Проверить знания в викторине
-💪 /challenge - Ежедневные задания
-🏆 /score - Узнать свой рейтинг
-🔍 /checkup - Проверить, насколько ты экономен
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Команда /start"""
+    user = update.effective_user
+    welcome_text = f"""
+👋 Привет, {user.first_name}! 
 
-Давай вместе беречь нашу планету! 🌱
+Я - ЭнергоБот! 🏠⚡ 
+Я помогу тебе узнать много интересного об энергосбережении и стать супер-героем в сохранении энергии!
+
+Вместе мы научимся:
+• Экономить электроэнергию 💡
+• Беречь природные ресурсы 🌍
+• Снижать вредные выбросы 🌱
+
+Выбери действие из меню ниже 👇
+    """
+    await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard())
+
+async def show_tips(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Показать советы по энергосбережению"""
+    tip = random.choice(energy_tips)
+    tips_text = f"""
+{tip}
+
+💫 Еще советы:
+• Используй энергосберегающие лампы
+• Утепляй окна на зиму
+• Выбирай технику класса А++ 
+• Размораживай холодильник регулярно
+
+Каждый совет помогает природе Беларуси! 🌳
+    """
+    await update.message.reply_text(tips_text)
+
+async def start_quiz(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Начать викторину"""
+    user_id = update.effective_user.id
+    
+    # Инициализируем данные викторины для пользователя
+    if user_id not in user_data:
+        user_data[user_id] = {"quiz_score": 0, "quiz_current": 0, "total_points": 0}
+    
+    user_data[user_id]["quiz_current"] = 0
+    user_data[user_id]["quiz_score"] = 0
+    
+    await ask_quiz_question(update, context, user_id)
+
+async def ask_quiz_question(update: Update, context: ContextTypes.DEFAULT_TYPE, user_id: int):
+    """Задать вопрос викторины"""
+    current_question = user_data[user_id]["quiz_current"]
+    
+    if current_question < len(quiz_questions):
+        question_data = quiz_questions[current_question]
+        
+        question_text = f"❓ Вопрос {current_question + 1}:\n\n{question_data['question']}\n\n"
+        
+        for option, text in question_data["options"].items():
+            question_text += f"{option}: {text}\n"
+        
+        if update.callback_query:
+            await update.callback_query.edit_message_text(question_text, reply_markup=quiz_keyboard())
+        else:
+            await update.message.reply_text(question_text, reply_markup=quiz_keyboard())
+    else:
+        # Викторина завершена
+        score = user_data[user_id]["quiz_score"]
+        total = len(quiz_questions)
+        user_data[user_id]["total_points"] += score * 10
+        
+        result_text = f"""
+🎉 Викторина завершена!
+
+Твой результат: {score} из {total}
+
+Заработано энерго-очков: {score * 10} ⭐
+
+Общий счет: {user_data[user_id]['total_points']} очков
+
+Продолжай учиться экономить энергию! 💚
         """
-        
-        keyboard = [
-            ["💡 Советы", "📚 Факты"],
-            ["🎮 Викторина", "💪 Задания"],
-            ["🏆 Мой рейтинг", "🔍 Проверка"]
-        ]
-        reply_markup = ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
-        
-        await update.message.reply_text(welcome_text, reply_markup=reply_markup)
-
-    async def tips(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Случайный совет по энергосбережению"""
-        tip = random.choice(ENERGY_TIPS)
-        await update.message.reply_text(f"⚡ Совет дня:\n\n{tip}")
-
-    async def facts(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Интересный факт об энергии"""
-        fact = random.choice(ENERGY_FACTS)
-        await update.message.reply_text(f"📚 Знаешь ли ты?\n\n{fact}")
-
-    async def quiz(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Начать викторину"""
-        question_data = random.choice(QUIZ_QUESTIONS)
-        keyboard = []
-        
-        for i, option in enumerate(question_data["options"]):
-            keyboard.append([InlineKeyboardButton(option, callback_data=f"quiz_{i}")])
-        
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
-        await update.message.reply_text(
-            f"🎮 ВИКТОРИНА:\n\n{question_data['question']}",
-            reply_markup=reply_markup
-        )
-        # Сохраняем правильный ответ в контексте
-        context.user_data["correct_answer"] = question_data["correct"]
-
-    async def quiz_answer(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Обработка ответа на викторину"""
-        query = update.callback_query
-        await query.answer()
-        
-        user_answer = int(query.data.split("_")[1])
-        correct_answer = context.user_data.get("correct_answer", 0)
-        user_id = query.from_user.id
-        
-        # Инициализируем счетчик пользователя
-        if user_id not in self.user_scores:
-            self.user_scores[user_id] = 0
-        
-        if user_answer == correct_answer:
-            self.user_scores[user_id] += 5
-            await query.edit_message_text(
-                "✅ Правильно! Ты молодец! +5 баллов 🌟\n\n"
-                "Ты хорошо знаешь, как экономить энергию!"
-            )
+        if update.callback_query:
+            await update.callback_query.edit_message_text(result_text)
         else:
-            await query.edit_message_text(
-                "❌ Не совсем верно. Но не расстраивайся!\n\n"
-                "Продолжай учиться экономить энергию! "
-                "Используй /tips для полезных советов."
-            )
+            await update.message.reply_text(result_text)
 
-    async def challenge(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Ежедневные задания"""
-        challenges = [
-            "🔌 Выключи все неиспользуемые приборы из розеток сегодня",
-            "💡 Ходи по квартире и выключай свет в пустых комнатах",
-            "🚰 Проверь, не течет ли кран на кухне или в ванной",
-            "📚 Сделай уроки при дневном свете у окна",
-            "❄️ Расскажи родителям о правильном размещении холодильника"
-        ]
-        
-        challenge = random.choice(challenges)
+async def handle_quiz_answer(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Обработка ответа на вопрос викторины"""
+    query = update.callback_query
+    await query.answer()
+    
+    user_id = query.from_user.id
+    answer = query.data.replace("quiz_", "")
+    
+    current_question = user_data[user_id]["quiz_current"]
+    question_data = quiz_questions[current_question]
+    
+    if answer == question_data["correct"]:
+        user_data[user_id]["quiz_score"] += 1
+        result_text = f"✅ Правильно!\n\n{question_data['explanation']}"
+    else:
+        correct_answer = question_data["options"][question_data["correct"]]
+        result_text = f"❌ Не совсем...\n\nПравильный ответ: {question_data['correct']} - {correct_answer}\n\n{question_data['explanation']}"
+    
+    await query.edit_message_text(result_text)
+    
+    # Переход к следующему вопросу
+    user_data[user_id]["quiz_current"] += 1
+    await ask_quiz_question(update, context, user_id)
+
+async def energy_calculator(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Энерго-калькулятор"""
+    calculator_text = """
+📊 Энерго-калькулятор
+
+Вот что ты можешь посчитать:
+
+💡 Лампочка (60Вт) за 5 часов = 0.3 кВт·ч
+🖥️ Компьютер за 3 часа = 0.6 кВт·ч  
+📺 Телевизор за 4 часа = 0.4 кВт·ч
+❄️ Холодильник за 1 день = 1.5 кВт·ч
+
+💰 Пример экономии:
+Замена 5 ламп накаливания на светодиодные экономит около 1500 кВт·ч в год!
+
+Это как посадить 10 деревьев! 🌳
+    """
+    await update.message.reply_text(calculator_text)
+
+async def energy_challenge(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Энерго-челлендж"""
+    challenge = random.choice(challenges)
+    
+    user_id = update.effective_user.id
+    if user_id not in user_data:
+        user_data[user_id] = {"total_points": 0}
+    
+    challenge_text = f"""
+🏆 Энерго-челлендж дня!
+
+Задание: {challenge['task']}
+
+Награда: {challenge['points']} энерго-очков ⭐
+
+Выполни задание и возвращайся за новым! 
+
+Твой общий счет: {user_data[user_id]['total_points']} очков
+    """
+    await update.message.reply_text(challenge_text)
+
+async def about_project(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """О проекте"""
+    about_text = """
+ℹ️ Об энергосбережении в Беларуси
+
+🇧🇾 Беларусь активно развивает энергосберегающие технологии!
+
+🎯 Наши цели:
+• Снизить потребление энергии
+• Сохранить природу
+• Развивать зеленую энергетику
+
+💧 Факты:
+• В Беларуси работает солнечные и ветровые электростанции
+• Школьники участвуют в проектах по энергосбережению
+• Каждый может внести свой вклад!
+
+📚 Узнай больше на сайтах:
+• energo.gov.by
+• minpriroda.gov.by
+• edu.gov.by
+
+Вместе мы сделаем Беларусь greener! 💚
+    """
+    await update.message.reply_text(about_text)
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Обработка текстовых сообщений"""
+    text = update.message.text
+    
+    if text == "💡 Советы по энергосбережению":
+        await show_tips(update, context)
+    elif text == "🎮 Энерго-викторина":
+        await start_quiz(update, context)
+    elif text == "📊 Энерго-калькулятор":
+        await energy_calculator(update, context)
+    elif text == "🏆 Энерго-челлендж":
+        await energy_challenge(update, context)
+    elif text == "ℹ️ О проекте":
+        await about_project(update, context)
+    else:
         await update.message.reply_text(
-            f"💪 СЕГОДНЯШНЕЕ ЗАДАНИЕ:\n\n{challenge}\n\n"
-            "Выполни его и возвращайся за новым завтра! 🌟"
+            "Используй меню для навигации! Выбери действие ниже 👇",
+            reply_markup=main_menu_keyboard()
         )
 
-    async def score(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Показать рейтинг пользователя"""
-        user_id = update.effective_user.id
-        score = self.user_scores.get(user_id, 0)
-        
-        if score == 0:
-            message = "🎯 У тебя еще нет баллов. Поучаствуй в викторине /quiz!"
-        elif score < 10:
-            message = f"🌱 Ты новичок в энергосбережении! У тебя {score} баллов"
-        elif score < 25:
-            message = f"🌟 Ты уже много знаешь! У тебя {score} баллов"
-        else:
-            message = f"🏆 Ты настоящий эксперт по энергосбережению! {score} баллов!"
-        
-        await update.message.reply_text(message)
-
-    async def checkup(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Проверка знаний пользователя"""
-        questions = [
-            "1. Ты всегда выключаешь свет, когда выходишь из комнаты?",
-            "2. Ты выключаешь компьютер из розетки на ночь?",
-            "3. Ты закрываешь дверь в комнату, когда работает отопление?",
-            "4. Ты используешь естественный свет для учебы?",
-            "5. Ты напоминаешь родителям об экономии энергии?"
-        ]
-        
-        checkup_text = "🔍 ПРОВЕРЬ СЕБЯ:\n\nОтветь ДА или НЕТ на эти вопросы:\n\n" + "\n".join(questions)
-        
-        await update.message.reply_text(
-            checkup_text + "\n\nЕсли на большинство вопросов ты ответил ДА - "
-            "ты отлично экономишь энергию! Если НЕТ - используй /tips для улучшения!"
-        )
-
-    async def handle_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Обработка текстовых сообщений из меню"""
-        text = update.message.text
-        
-        if text == "💡 Советы":
-            await self.tips(update, context)
-        elif text == "📚 Факты":
-            await self.facts(update, context)
-        elif text == "🎮 Викторина":
-            await self.quiz(update, context)
-        elif text == "💪 Задания":
-            await self.challenge(update, context)
-        elif text == "🏆 Мой рейтинг":
-            await self.score(update, context)
-        elif text == "🔍 Проверка":
-            await self.checkup(update, context)
-        else:
-            await update.message.reply_text(
-                "Используй кнопки меню или команды для навигации! "
-                "Напиши /start для просмотра всех возможностей."
-            )
+async def energy_facts(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Команда /facts - интересные факты"""
+    facts = [
+        "⚡ Знаешь ли ты, что Беларусь экономит энергию, как целый город?",
+        "🌍 Энергосбережение помогает бороться с изменением климата!",
+        "💡 Светодиодные лампы служат в 25 раз дольше обычных!",
+        "🏠 Утепленный дом экономит до 30% тепловой энергии!",
+        "🚲 1 сэкономленный кВт·ч = 4 км на велосипеде вместо машины!",
+        "🌳 Экономя энергию, ты спасаешь деревья!"
+    ]
+    
+    fact = random.choice(facts)
+    await update.message.reply_text(f"📚 Факт об энергосбережении:\n\n{fact}")
 
 def main():
     """Запуск бота"""
     application = Application.builder().token("8569999660:AAHc0XKpxERuEPF08OX-x59T539QrV6rxIc").build()
     
-    bot = telebot.TeleBot('8569999660:AAHc0XKpxERuEPF08OX-x59T539QrV6rxIc')
+    # Обработчики команд
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("facts", energy_facts))
+    application.add_handler(CommandHandler("quiz", start_quiz))
+    application.add_handler(CommandHandler("challenge", energy_challenge))
+    application.add_handler(CommandHandler("tips", show_tips))
     
-    # Регистрируем обработчики команд
-    application.add_handler(CommandHandler("start", bot.start))
-    application.add_handler(CommandHandler("tips", bot.tips))
-    application.add_handler(CommandHandler("facts", bot.facts))
-    application.add_handler(CommandHandler("quiz", bot.quiz))
-    application.add_handler(CommandHandler("challenge", bot.challenge))
-    application.add_handler(CommandHandler("score", bot.score))
-    application.add_handler(CommandHandler("checkup", bot.checkup))
+    # Обработчики сообщений
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
     
-    # Обработчик инлайн-кнопок (викторина)
-    application.add_handler(CallbackQueryHandler(bot.quiz_answer, pattern="^quiz_"))
+    # Обработчики callback (викторина)
+    application.add_handler(CallbackQueryHandler(handle_quiz_answer, pattern="^quiz_"))
     
-    # Обработчик текстовых сообщений (меню)
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, bot.handle_message))
-    
-    print("Бот 'Энергосберегайка' запущен! ⚡")
+    print("Бот запущен! 🤖")
     application.run_polling()
 
 if __name__ == "__main__":
